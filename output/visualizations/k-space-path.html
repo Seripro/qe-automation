@@ -1,0 +1,77 @@
+<div id="kspace-lesson">
+  <style>
+    #kspace-lesson { display: grid; gap: calc(var(--font-size-base) * .75); color: var(--foreground); }
+    #kspace-lesson .kspace-drawing { width: 100%; height: 350px; overflow: visible; }
+    #kspace-lesson .kspace-drawing text { fill: var(--foreground); font: inherit; }
+    #kspace-lesson .structure { stroke: var(--border); stroke-width: 1.5; fill: none; }
+    #kspace-lesson .route { stroke: var(--viz-series-1); stroke-width: 3; fill: none; }
+    #kspace-lesson .point { fill: var(--foreground); }
+    #kspace-lesson .moving { fill: var(--viz-series-1); }
+  </style>
+  <h3>k空間の経路 → バンド図の横軸</h3>
+  <div class="text-small">2次元の正方格子の例（シリコンの形状とは異なる）</div>
+  <svg class="kspace-drawing" role="img" aria-label="正方形の第一ブリルアンゾーン内をΓからX、M、Γへ移動する点と、その経路上の距離を表す横軸"></svg>
+  <label class="form-label" for="kspace-position">経路上の位置 <span id="kspace-position-value" aria-live="polite"></span></label>
+  <input id="kspace-position" class="form-range" type="range" min="0" max="1000" value="180" step="1">
+</div>
+<script>
+(() => {
+  const root = document.getElementById('kspace-lesson');
+  const svg = root.querySelector('svg');
+  const slider = root.querySelector('input');
+  const value = root.querySelector('#kspace-position-value');
+  const ns = 'http://www.w3.org/2000/svg';
+  const total = 2 + Math.SQRT2;
+  const previous = window.openai?.widgetState?.modelContent?.position;
+  if (Number.isFinite(previous)) slider.value = String(Math.max(0, Math.min(1000, previous)));
+  function el(tag, attrs, text) {
+    const n = document.createElementNS(ns, tag);
+    for (const [key, val] of Object.entries(attrs)) n.setAttribute(key, String(val));
+    if (text !== undefined) n.textContent = text;
+    svg.appendChild(n);
+    return n;
+  }
+  function render() {
+    svg.replaceChildren();
+    const w = Math.max(260, root.clientWidth);
+    const c = w / 2, y = 145, s = 85;
+    const d = Number(slider.value) / 1000 * total;
+    let kx, ky, segment;
+    if (d <= 1) { kx = d; ky = 0; segment = 'Γ → X'; }
+    else if (d <= 2) { kx = 1; ky = d - 1; segment = 'X → M'; }
+    else { kx = 1 - (d - 2) / Math.SQRT2; ky = kx; segment = 'M → Γ'; }
+    el('rect', { x: c-s, y:y-s, width:2*s, height:2*s, class:'structure' });
+    el('text', {x:c, y:30, 'text-anchor':'middle'}, '第一ブリルアンゾーン');
+    el('line', {x1:c-s-15, y1:y, x2:c+s+15, y2:y, class:'structure'});
+    el('line', {x1:c, y1:y+s+10, x2:c, y2:y-s-12, class:'structure'});
+    el('text', {x:c+s+18, y:y+5}, 'kₓ');
+    el('text', {x:c+8, y:y-s-12}, 'kᵧ');
+    el('polyline', { points:`${c},${y} ${c+s},${y} ${c+s},${y-s} ${c},${y}`, class:'route' });
+    for (const [px, py, label, dx, dy] of [[c,y,'Γ',-19,21],[c+s,y,'X',8,22],[c+s,y-s,'M',8,-8]]) {
+      el('circle', {cx:px, cy:py, r:3, class:'point'});
+      el('text', {x:px+dx, y:py+dy}, label);
+    }
+    el('circle', {cx:c+kx*s, cy:y-ky*s, r:7, class:'moving'});
+    const left=30, right=w-30, axis=295;
+    el('text', {x:left, y:270}, '経路に沿った累積距離');
+    el('line', {x1:left,y1:axis,x2:right,y2:axis,class:'structure'});
+    for (const [t,label] of [[0,'Γ'],[1,'X'],[2,'M'],[total,'Γ']]) {
+      const x = left+(right-left)*t/total;
+      el('line',{x1:x,y1:axis-5,x2:x,y2:axis+5,class:'structure'});
+      el('text',{x,y:axis+26,'text-anchor':'middle'},label);
+    }
+    el('circle',{cx:left+(right-left)*d/total,cy:axis,r:7,class:'moving'});
+    value.textContent = segment;
+  }
+  slider.addEventListener('input', render);
+  slider.addEventListener('change', () => {
+    window.openai?.setWidgetState?.({modelContent:{position:Number(slider.value)},privateContent:null})?.catch(() => {});
+  });
+  window.addEventListener('openai:set_globals', (event) => {
+    const p = event.detail?.globals?.widgetState?.modelContent?.position;
+    if (Number.isFinite(p)) { slider.value=String(Math.max(0,Math.min(1000,p))); render(); }
+  });
+  new ResizeObserver(render).observe(root);
+  render();
+})();
+</script>
